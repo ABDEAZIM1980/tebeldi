@@ -12,13 +12,4 @@ class TebeldiApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       theme: ThemeData(colorSchemeSeed: const Color(0xFF1F4D3A)),
       builder: (context, child) =>
-          Directionality(textDirection: TextDirection.rtl, child: child!),
-      home: Scaffold(
-        appBar: AppBar(title: const Text('تبلدي 🌳')),
-        body: const Center(
-          child: Text('مرحب بيك في تبلدي', style: TextStyle(fontSize: 24)),
-        ),
-      ),
-    );
-  }
-}
+          Directionality(textDirection        )
