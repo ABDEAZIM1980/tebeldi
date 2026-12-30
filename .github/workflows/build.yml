@@ -22,6 +22,16 @@ jobs:
           sed -i 's|android:label="tebeldi"|android:label="Tebeldi Chat"|' $M
           printf '\nandroid {\n    lint {\n        checkReleaseBuilds = false\n    }\n}\n' >> android/app/build.gradle.kts
       - run: flutter build apk --release
+      - name: Sign APK
+        env:
+          KS_DATA: ${{ secrets.KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          test -n "$KS_DATA" && test -n "$KS_PASS" || { echo "::error::Keystore secrets are missing"; exit 1; }
+          echo "$KS_DATA" | base64 -d > "$RUNNER_TEMP/tebeldi.p12"
+          SIGNER=$(ls $ANDROID_HOME/build-tools/*/apksigner | sort -V | tail -1)
+          "$SIGNER" sign --ks "$RUNNER_TEMP/tebeldi.p12" --ks-pass env:KS_PASS build/app/outputs/flutter-apk/app-release.apk
+          "$SIGNER" verify --print-certs build/app/outputs/flutter-apk/app-release.apk
       - uses: actions/upload-artifact@v4
         with:
           name: tebeldi-apk
