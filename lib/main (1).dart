@@ -1,0 +1,223 @@
+
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/material.dart';
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await Firebase.initializeApp(
+    options: const FirebaseOptions(
+      apiKey: 'AIzaSyBGpN8KEbbBTOb_ziKoW_lhOrjDV-goLp8',
+      appId: '1:21357548831:android:ecf0c092e0ad99338d8c2a',
+      messagingSenderId: '21357548831',
+      projectId: 'tebeldi',
+    ),
+  );
+  runApp(const TebeldiApp());
+}
+
+class TebeldiApp extends StatelessWidget {
+  const TebeldiApp({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      title: 'Tebeldi Chat',
+      debugShowCheckedModeBanner: false,
+      theme: ThemeData(colorSchemeSeed: const Color(0xFF1F4D3A)),
+      builder: (context, child) =>
+          Directionality(textDirection: TextDirection.rtl, child: child!),
+      home: StreamBuilder<User?>(
+        stream: FirebaseAuth.instance.authStateChanges(),
+        builder: (context, snap) =>
+            snap.data == null ? const LoginPage() : const HomePage(),
+      ),
+    );
+  }
+}
+
+class LoginPage extends StatefulWidget {
+  const LoginPage({super.key});
+
+  @override
+  State<LoginPage> createState() => _LoginPageState();
+}
+
+class _LoginPageState extends State<LoginPage> {
+  final email = TextEditingController();
+  final password = TextEditingController();
+  bool isNew = false;
+  bool busy = false;
+  String error = '';
+
+  Future<void> submit() async {
+    setState(() {
+      busy = true;
+      error = '';
+    });
+    try {
+      final auth = FirebaseAuth.instance;
+      if (isNew) {
+        await auth.createUserWithEmailAndPassword(
+            email: email.text.trim(), password: password.text);
+      } else {
+        await auth.signInWithEmailAndPassword(
+            email: email.text.trim(), password: password.text);
+      }
+    } on FirebaseAuthException catch (e) {
+      error = switch (e.code) {
+        'invalid-email' => 'الإيميل غير صحيح',
+        'weak-password' => 'كلمة السر ضعيفة، اكتب 6 خانات على الأقل',
+        'email-already-in-use' => 'الإيميل دا مسجل من قبل',
+        'invalid-credential' => 'الإيميل أو كلمة السر غلط',
+        'network-request-failed' => 'في مشكلة في الإنترنت',
+        _ => 'حصل خطأ: ${e.code}',
+      };
+    }
+    if (mounted) setState(() => busy = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Tebeldi Chat 🌳')),
+      body: ListView(
+        padding: const EdgeInsets.all(24),
+        children: [
+          TextField(
+            controller: email,
+            keyboardType: TextInputType.emailAddress,
+            decoration: const InputDecoration(labelText: 'الإيميل'),
+          ),
+          TextField(
+            controller: password,
+            obscureText: true,
+            decoration: const InputDecoration(labelText: 'كلمة السر'),
+          ),
+          const SizedBox(height: 16),
+          Text(error, style: const TextStyle(color: Colors.red)),
+          FilledButton(
+            onPressed: busy ? null : submit,
+            child: Text(isNew ? 'إنشاء حساب' : 'دخول'),
+          ),
+          TextButton(
+            onPressed: () => setState(() => isNew = !isNew),
+            child: Text(isNew ? 'عندي حساب' : 'حساب جديد'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class HomePage extends StatefulWidget {
+  const HomePage({super.key});
+
+  @override
+  State<HomePage> createState() => _HomePageState();
+}
+
+class _HomePageState extends State<HomePage> {
+  final text = TextEditingController();
+  final messages = FirebaseFirestore.instance.collection('messages');
+  late final stream =
+      messages.orderBy('createdAt', descending: true).limit(50).snapshots();
+  final user = FirebaseAuth.instance.currentUser!;
+
+  Future<void> send() async {
+    final value = text.text.trim();
+    if (value.isEmpty) return;
+    text.clear();
+    try {
+      await messages.add({
+        'uid': user.uid,
+        'name': user.email!.split('@').first,
+        'text': value,
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+    } on FirebaseException catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('ما اترسلت: ${e.code}')));
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Tebeldi Chat 🌳'),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.logout),
+            tooltip: 'خروج',
+            onPressed: () => FirebaseAuth.instance.signOut(),
+          ),
+        ],
+      ),
+      body: SafeArea(
+        child: Column(
+          children: [
+            Expanded(
+              child: StreamBuilder(
+                stream: stream,
+                builder: (context, snap) {
+                  if (snap.hasError) {
+                    return const Center(child: Text('تعذّر تحميل الرسائل'));
+                  }
+                  if (!snap.hasData) {
+                    return const Center(child: CircularProgressIndicator());
+                  }
+                  final docs = snap.data!.docs;
+                  return ListView.builder(
+                    reverse: true,
+                    itemCount: docs.length,
+                    itemBuilder: (context, i) {
+                      final m = docs[i].data();
+                      final mine = m['uid'] == user.uid;
+                      return Align(
+                        alignment: mine
+                            ? AlignmentDirectional.centerStart
+                            : AlignmentDirectional.centerEnd,
+                        child: Card(
+                          color: mine ? const Color(0xFFD7F0C8) : null,
+                          child: Padding(
+                            padding: const EdgeInsets.all(10),
+                            child: Text(
+                              mine ? '${m['text']}' : '${m['name']}\n${m['text']}',
+                              style: const TextStyle(
+                                  fontSize: 17, color: Colors.black87),
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  );
+                },
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.all(8),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: text,
+                      maxLength: 1000,
+                      decoration: const InputDecoration(
+                          hintText: 'اكتب رسالتك', counterText: ''),
+                    ),
+                  ),
+                  IconButton.filled(
+                      onPressed: send, icon: const Icon(Icons.send)),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
