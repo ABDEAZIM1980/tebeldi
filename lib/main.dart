@@ -29,9 +29,13 @@ class TebeldiApp extends StatelessWidget {
       builder: (context, child) =>
           Directionality(textDirection: TextDirection.rtl, child: child!),
       home: StreamBuilder<User?>(
-        stream: FirebaseAuth.instance.authStateChanges(),
+        stream: FirebaseAuth.instance.userChanges(),
         builder: (context, snap) =>
-            snap.data == null ? const LoginPage() : const HomePage(),
+            snap.data == null
+                ? const LoginPage()
+                : (snap.data!.displayName ?? '').isEmpty
+                    ? const NamePage()
+                    : const HomePage(),
       ),
     );
   }
@@ -132,7 +136,7 @@ class _HomePageState extends State<HomePage> {
     try {
       await messages.add({
         'uid': user.uid,
-        'name': user.email!.split('@').first,
+        'name': FirebaseAuth.instance.currentUser!.displayName,
         'text': value,
         'createdAt': FieldValue.serverTimestamp(),
       });
@@ -150,6 +154,12 @@ class _HomePageState extends State<HomePage> {
       appBar: AppBar(
         title: const Text('Tebeldi Chat 🌳'),
         actions: [
+          IconButton(
+            icon: const Icon(Icons.person),
+            tooltip: 'اسمي',
+            onPressed: () => Navigator.push(context,
+                MaterialPageRoute(builder: (_) => const NamePage())),
+          ),
           IconButton(
             icon: const Icon(Icons.logout),
             tooltip: 'خروج',
@@ -177,6 +187,10 @@ class _HomePageState extends State<HomePage> {
                     itemBuilder: (context, i) {
                       final m = docs[i].data();
                       final mine = m['uid'] == user.uid;
+                      final at = (m['createdAt'] as Timestamp?)?.toDate();
+                      final time = at == null
+                          ? '...'
+                          : TimeOfDay.fromDateTime(at).format(context);
                       return Align(
                         alignment: mine
                             ? AlignmentDirectional.centerStart
@@ -186,7 +200,9 @@ class _HomePageState extends State<HomePage> {
                           child: Padding(
                             padding: const EdgeInsets.all(10),
                             child: Text(
-                              mine ? '${m['text']}' : '${m['name']}\n${m['text']}',
+                              mine
+                                  ? '${m['text']}\n$time'
+                                  : '${m['name']}\n${m['text']}\n$time',
                               style: const TextStyle(
                                   fontSize: 17, color: Colors.black87),
                             ),
@@ -217,6 +233,55 @@ class _HomePageState extends State<HomePage> {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class NamePage extends StatefulWidget {
+  const NamePage({super.key});
+
+  @override
+  State<NamePage> createState() => _NamePageState();
+}
+
+class _NamePageState extends State<NamePage> {
+  final name = TextEditingController(
+      text: FirebaseAuth.instance.currentUser?.displayName ?? '');
+  String error = '';
+
+  Future<void> save() async {
+    final value = name.text.trim();
+    if (value.length < 2) {
+      setState(() => error = 'اكتب حرفين على الأقل');
+      return;
+    }
+    final navigator = Navigator.of(context);
+    try {
+      final user = FirebaseAuth.instance.currentUser!;
+      await user.updateDisplayName(value);
+      await user.getIdToken(true);
+      if (mounted && navigator.canPop()) navigator.pop();
+    } on FirebaseAuthException catch (e) {
+      if (mounted) setState(() => error = 'حصل خطأ: ${e.code}');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('اسمك في تبلدي')),
+      body: ListView(
+        padding: const EdgeInsets.all(24),
+        children: [
+          TextField(
+            controller: name,
+            maxLength: 30,
+            decoration: const InputDecoration(labelText: 'الاسم'),
+          ),
+          Text(error, style: const TextStyle(color: Colors.red)),
+          FilledButton(onPressed: save, child: const Text('حفظ')),
+        ],
       ),
     );
   }
