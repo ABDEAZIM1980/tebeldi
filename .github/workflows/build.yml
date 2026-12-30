@@ -21,6 +21,11 @@ jobs:
           sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET"/>\n    <application|' $M
           sed -i 's|android:label="tebeldi"|android:label="Tebeldi Chat"|' $M
           printf '\nandroid {\n    lint {\n        checkReleaseBuilds = false\n    }\n}\n' >> android/app/build.gradle.kts
+      - name: App icon
+        run: |
+          for s in mdpi:48 hdpi:72 xhdpi:96 xxhdpi:144 xxxhdpi:192; do
+            convert icon.png -resize ${s#*:}x${s#*:} android/app/src/main/res/mipmap-${s%:*}/ic_launcher.png
+          done
       - run: flutter build apk --release
       - name: Sign APK
         env:
