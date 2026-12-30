@@ -1,4 +1,5 @@
 
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
@@ -110,12 +111,41 @@ class _LoginPageState extends State<LoginPage> {
   }
 }
 
-class HomePage extends StatelessWidget {
+class HomePage extends StatefulWidget {
   const HomePage({super.key});
 
   @override
+  State<HomePage> createState() => _HomePageState();
+}
+
+class _HomePageState extends State<HomePage> {
+  final text = TextEditingController();
+  final messages = FirebaseFirestore.instance.collection('messages');
+  late final stream =
+      messages.orderBy('createdAt', descending: true).limit(50).snapshots();
+  final user = FirebaseAuth.instance.currentUser!;
+
+  Future<void> send() async {
+    final value = text.text.trim();
+    if (value.isEmpty) return;
+    text.clear();
+    try {
+      await messages.add({
+        'uid': user.uid,
+        'name': user.email!.split('@').first,
+        'text': value,
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+    } on FirebaseException catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('ما اترسلت: ${e.code}')));
+      }
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final user = FirebaseAuth.instance.currentUser;
     return Scaffold(
       appBar: AppBar(
         title: const Text('Tebeldi Chat 🌳'),
@@ -127,8 +157,67 @@ class HomePage extends StatelessWidget {
           ),
         ],
       ),
-      body: Center(child: Text('مرحب بيك\n${user?.email ?? ''}',
-          textAlign: TextAlign.center, style: const TextStyle(fontSize: 22))),
+      body: SafeArea(
+        child: Column(
+          children: [
+            Expanded(
+              child: StreamBuilder(
+                stream: stream,
+                builder: (context, snap) {
+                  if (snap.hasError) {
+                    return const Center(child: Text('تعذّر تحميل الرسائل'));
+                  }
+                  if (!snap.hasData) {
+                    return const Center(child: CircularProgressIndicator());
+                  }
+                  final docs = snap.data!.docs;
+                  return ListView.builder(
+                    reverse: true,
+                    itemCount: docs.length,
+                    itemBuilder: (context, i) {
+                      final m = docs[i].data();
+                      final mine = m['uid'] == user.uid;
+                      return Align(
+                        alignment: mine
+                            ? AlignmentDirectional.centerStart
+                            : AlignmentDirectional.centerEnd,
+                        child: Card(
+                          color: mine ? const Color(0xFFD7F0C8) : null,
+                          child: Padding(
+                            padding: const EdgeInsets.all(10),
+                            child: Text(
+                              mine ? '${m['text']}' : '${m['name']}\n${m['text']}',
+                              style: const TextStyle(
+                                  fontSize: 17, color: Colors.black87),
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  );
+                },
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.all(8),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: text,
+                      maxLength: 1000,
+                      decoration: const InputDecoration(
+                          hintText: 'اكتب رسالتك', counterText: ''),
+                    ),
+                  ),
+                  IconButton.filled(
+                      onPressed: send, icon: const Icon(Icons.send)),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
