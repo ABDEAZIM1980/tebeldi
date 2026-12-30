@@ -15,7 +15,7 @@ jobs:
         with:
           channel: stable
       - run: flutter create . --platforms=android --org com.kordofan --project-name tebeldi
-      - run: flutter pub add firebase_core firebase_auth
+      - run: flutter pub add firebase_core firebase_auth cloud_firestore
       - run: |
           M=android/app/src/main/AndroidManifest.xml
           sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET"/>\n    <application|' $M
