@@ -117,7 +117,8 @@ class _LoginPageState extends State<LoginPage> {
 
 Future<void> saveProfile() {
   final u = FirebaseAuth.instance.currentUser!;
-  return FirebaseFirestore.instance
+  return FirebaseFirestore.instanceFor(
+      app: Firebase.app(), databaseId: 'default')
       .collection('users')
       .doc(u.uid)
       .set({'name': u.displayName});
@@ -142,7 +143,8 @@ class _HomePageState extends State<HomePage> {
   @override
   void initState() {
     super.initState();
-    final db = FirebaseFirestore.instance;
+    final db = FirebaseFirestore.instanceFor(
+      app: Firebase.app(), databaseId: 'default');
     if (widget.otherId == null) {
       messages = db.collection('messages');
       saveProfile().catchError((e) => debugPrint('$e'));
@@ -326,7 +328,8 @@ class PeoplePage extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(title: const Text('اختار زول')),
       body: StreamBuilder(
-        stream: FirebaseFirestore.instance
+        stream: FirebaseFirestore.instanceFor(
+      app: Firebase.app(), databaseId: 'default')
             .collection('users')
             .orderBy('name')
             .snapshots(),
